@@ -1,0 +1,522 @@
+{
+  "id": "migpt-xiaoai-speaker",
+  "name": "MiGPT 小爱音箱插件",
+  "version": "0.1.0",
+  "compatibility": {
+    "min_app_version": "0.1.0"
+  },
+  "api_version": 1,
+  "types": [
+    "integration",
+    "action"
+  ],
+  "permissions": [
+    "device.read",
+    "device.control"
+  ],
+  "risk_level": "medium",
+  "triggers": [
+    "manual"
+  ],
+  "entrypoints": {
+    "integration": "migpt_xiaoai_speaker.integration.sync",
+    "action": "migpt_xiaoai_speaker.action.execute",
+    "config_preview": "migpt_xiaoai_speaker.config_preview.preview_setup",
+    "speaker_adapter": "migpt_xiaoai_speaker.speaker_adapter.create_adapter"
+  },
+  "capabilities": {
+    "integration": {
+      "domains": [
+        "speaker"
+      ],
+      "instance_model": "multi_instance",
+      "refresh_mode": "manual",
+      "supports_discovery": true,
+      "supports_actions": true,
+      "supports_cards": false,
+      "instance_display_name_placeholder": "例如：客厅小爱 / 主卧小爱",
+      "instance_display_name_placeholder_key": "migpt_xiaoai_speaker.integration.instance_display_name_placeholder",
+      "entity_types": [
+        "speaker.device"
+      ]
+    },
+    "speaker_adapter": {
+      "adapter_code": "migpt_xiaoai_speaker",
+      "supported_modes": [
+        "text_turn"
+      ],
+      "supported_domains": [
+        "speaker"
+      ],
+      "requires_runtime_worker": true,
+      "supports_discovery": true,
+      "supports_commands": true
+    }
+  },
+  "locales": [
+    {
+      "id": "zh-CN",
+      "label": "Simplified Chinese",
+      "native_label": "简体中文",
+      "resource": "locales/zh-CN.json"
+    },
+    {
+      "id": "en-US",
+      "label": "English (US)",
+      "native_label": "English",
+      "resource": "locales/en-US.json"
+    }
+  ],
+  "config_specs": [
+    {
+      "scope_type": "integration_instance",
+      "title": "小爱音箱配置",
+      "title_key": "migpt_xiaoai_speaker.config.instance.title",
+      "description": "用于真实小米账号登录、设备轮询和小爱播报。首版仍是文本轮询型对话，不宣称原始音频实时会话。",
+      "description_key": "migpt_xiaoai_speaker.config.instance.description",
+      "schema_version": 1,
+      "config_schema": {
+        "fields": [
+          {
+            "key": "xiaomi_user_id",
+            "label": "小米账号 ID",
+            "label_key": "migpt_xiaoai_speaker.config.fields.xiaomi_user_id.label",
+            "description": "这里请填写数值型小米账号 ID，不要填手机号或邮箱。当前实例只使用这一套账号登录。",
+            "description_key": "migpt_xiaoai_speaker.config.fields.xiaomi_user_id.description",
+            "type": "string",
+            "required": true,
+            "min_length": 1,
+            "max_length": 100
+          },
+          {
+            "key": "pass_token_secret_ref",
+            "label": "浏览器 passToken",
+            "label_key": "migpt_xiaoai_speaker.config.fields.pass_token_secret_ref.label",
+            "description": "推荐主流程。请从已经登录小米账号的浏览器导入 passToken。",
+            "description_key": "migpt_xiaoai_speaker.config.fields.pass_token_secret_ref.description",
+            "type": "secret",
+            "required": false
+          },
+          {
+            "key": "password_secret_ref",
+            "label": "小米密码",
+            "label_key": "migpt_xiaoai_speaker.config.fields.password_secret_ref.label",
+            "description": "兜底方案。只有没有 passToken，或者导入的 passToken 已经失效时，才会继续尝试密码登录。",
+            "description_key": "migpt_xiaoai_speaker.config.fields.password_secret_ref.description",
+            "type": "secret",
+            "required": false
+          },
+          {
+            "key": "poll_interval_seconds",
+            "label": "轮询间隔秒数",
+            "label_key": "migpt_xiaoai_speaker.config.fields.poll_interval_seconds.label",
+            "description": "MiNA 会话轮询频率。越小越及时，但也更容易触发风控或增加云端压力。",
+            "description_key": "migpt_xiaoai_speaker.config.fields.poll_interval_seconds.description",
+            "type": "integer",
+            "required": false,
+            "default": 5,
+            "minimum": 1,
+            "maximum": 300
+          },
+          {
+            "key": "tts_mode",
+            "label": "播报方式",
+            "label_key": "migpt_xiaoai_speaker.config.fields.tts_mode.label",
+            "description": "默认走小爱 TTS。只有宿主返回音频 URL 且机型支持直链播放时，才建议改成音频 URL。",
+            "description_key": "migpt_xiaoai_speaker.config.fields.tts_mode.description",
+            "type": "enum",
+            "required": false,
+            "default": "xiaoai",
+            "enum_options": [
+              {
+                "label": "小爱 TTS",
+                "label_key": "migpt_xiaoai_speaker.config.fields.tts_mode.options.xiaoai",
+                "value": "xiaoai"
+              },
+              {
+                "label": "音频 URL",
+                "label_key": "migpt_xiaoai_speaker.config.fields.tts_mode.options.custom_audio_url",
+                "value": "custom_audio_url"
+              }
+            ]
+          },
+          {
+            "key": "country_code",
+            "label": "国家代码",
+            "label_key": "migpt_xiaoai_speaker.config.fields.country_code.label",
+            "description": "MIoT 云接口使用的国家代码，默认是中国大陆。",
+            "description_key": "migpt_xiaoai_speaker.config.fields.country_code.description",
+            "type": "string",
+            "required": false,
+            "default": "CN",
+            "min_length": 2,
+            "max_length": 8
+          },
+          {
+            "key": "locale",
+            "label": "区域语言",
+            "label_key": "migpt_xiaoai_speaker.config.fields.locale.label",
+            "description": "小米云接口使用的 locale，例如 zh_CN。",
+            "description_key": "migpt_xiaoai_speaker.config.fields.locale.description",
+            "type": "string",
+            "required": false,
+            "default": "zh_CN",
+            "min_length": 2,
+            "max_length": 16
+          },
+          {
+            "key": "timezone",
+            "label": "时区偏移",
+            "label_key": "migpt_xiaoai_speaker.config.fields.timezone.label",
+            "description": "小米云请求里的 timezone 字段，例如 GMT+08:00。",
+            "description_key": "migpt_xiaoai_speaker.config.fields.timezone.description",
+            "type": "string",
+            "required": false,
+            "default": "GMT+08:00",
+            "min_length": 3,
+            "max_length": 32
+          },
+          {
+            "key": "timezone_id",
+            "label": "时区 ID",
+            "label_key": "migpt_xiaoai_speaker.config.fields.timezone_id.label",
+            "description": "小米云请求里的 timezone_id 字段，例如 Asia/Shanghai。",
+            "description_key": "migpt_xiaoai_speaker.config.fields.timezone_id.description",
+            "type": "string",
+            "required": false,
+            "default": "Asia/Shanghai",
+            "min_length": 3,
+            "max_length": 64
+          },
+          {
+            "key": "request_timeout_ms",
+            "label": "请求超时毫秒",
+            "label_key": "migpt_xiaoai_speaker.config.fields.request_timeout_ms.label",
+            "description": "访问小米账号、MiNA、MIoT 时使用的统一超时时间。",
+            "description_key": "migpt_xiaoai_speaker.config.fields.request_timeout_ms.description",
+            "type": "integer",
+            "required": false,
+            "default": 5000,
+            "minimum": 1000,
+            "maximum": 30000
+          },
+          {
+            "key": "enable_trace",
+            "label": "详细日志",
+            "label_key": "migpt_xiaoai_speaker.config.fields.enable_trace.label",
+            "description": "打开后会记录更多运行细节，方便联调和排障。只建议调试时临时开启。",
+            "description_key": "migpt_xiaoai_speaker.config.fields.enable_trace.description",
+            "type": "boolean",
+            "required": false,
+            "default": false
+          },
+          {
+            "key": "device_selector",
+            "label": "设备筛选规则",
+            "label_key": "migpt_xiaoai_speaker.config.fields.device_selector.label",
+            "description": "可选。只让插件处理命中的设备。支持 external_device_id、miot_did、mina_device_id、name、hardware。",
+            "description_key": "migpt_xiaoai_speaker.config.fields.device_selector.description",
+            "type": "json",
+            "required": false,
+            "default": {}
+          },
+          {
+            "key": "profile_overrides",
+            "label": "机型 Profile 覆写",
+            "label_key": "migpt_xiaoai_speaker.config.fields.profile_overrides.label",
+            "description": "可选。按 miot_model 或 hardware 覆写插件内置 profile，值是插件支持的 profile_code。",
+            "description_key": "migpt_xiaoai_speaker.config.fields.profile_overrides.description",
+            "type": "json",
+            "required": false,
+            "default": {}
+          }
+        ]
+      },
+      "ui_schema": {
+        "sections": [
+          {
+            "id": "account",
+            "title": "连接账号",
+            "title_key": "migpt_xiaoai_speaker.config.sections.account.title",
+            "description": "先填当前这台小爱实例使用的小米账号。优先导入浏览器 passToken，密码只作为兜底。",
+            "description_key": "migpt_xiaoai_speaker.config.sections.account.description",
+            "fields": [
+              "xiaomi_user_id",
+              "pass_token_secret_ref",
+              "password_secret_ref"
+            ]
+          },
+          {
+            "id": "behavior",
+            "title": "播报与轮询",
+            "title_key": "migpt_xiaoai_speaker.config.sections.behavior.title",
+            "description": "这里只放最常用的两个参数。大多数用户只需要改这一组就够了。",
+            "description_key": "migpt_xiaoai_speaker.config.sections.behavior.description",
+            "fields": [
+              "poll_interval_seconds",
+              "tts_mode"
+            ]
+          },
+          {
+            "id": "region",
+            "title": "区域参数",
+            "title_key": "migpt_xiaoai_speaker.config.sections.region.title",
+            "description": "默认值已经适合中国大陆。只有账号所在区域或云接口环境不一致时，才需要继续改这一组。",
+            "description_key": "migpt_xiaoai_speaker.config.sections.region.description",
+            "fields": [
+              "country_code",
+              "locale",
+              "timezone",
+              "timezone_id"
+            ]
+          },
+          {
+            "id": "advanced",
+            "title": "高级排障",
+            "title_key": "migpt_xiaoai_speaker.config.sections.advanced.title",
+            "description": "这些参数主要给联调和疑难排障使用。平时可以直接跳过，后面需要时再回来改。",
+            "description_key": "migpt_xiaoai_speaker.config.sections.advanced.description",
+            "mode": "advanced",
+            "fields": [
+              "request_timeout_ms",
+              "enable_trace",
+              "device_selector",
+              "profile_overrides"
+            ]
+          }
+        ],
+        "field_order": [
+          "xiaomi_user_id",
+          "pass_token_secret_ref",
+          "password_secret_ref",
+          "poll_interval_seconds",
+          "tts_mode",
+          "country_code",
+          "locale",
+          "timezone",
+          "timezone_id",
+          "request_timeout_ms",
+          "enable_trace",
+          "device_selector",
+          "profile_overrides"
+        ],
+        "submit_text": "保存小爱音箱配置",
+        "submit_text_key": "migpt_xiaoai_speaker.config.submit",
+        "widgets": {
+          "xiaomi_user_id": {
+            "widget": "input",
+            "placeholder": "请输入当前实例使用的小米账号 ID（纯数字）",
+            "placeholder_key": "migpt_xiaoai_speaker.config.fields.xiaomi_user_id.placeholder",
+            "help_text": "获取方法：\n1. 先在浏览器里正常登录小米账号，并完成二次认证。\n2. 打开开发者工具。\n3. 到 Application 或 Storage 下的 Cookies。\n4. 查看 account.xiaomi.com 或 .xiaomi.com。\n5. 找到名为 userId 的 Cookie，并把它的值填到这里。\n6. 这个字段要填纯数字 ID，不要填邮箱或手机号。",
+            "help_text_key": "migpt_xiaoai_speaker.config.fields.xiaomi_user_id.help_text",
+            "help_text_collapsible": true,
+            "help_text_toggle_label": "展开查看如何获取小米账号 ID",
+            "help_text_toggle_label_key": "migpt_xiaoai_speaker.config.fields.xiaomi_user_id.help_text_toggle_label"
+          },
+          "pass_token_secret_ref": {
+            "widget": "password",
+            "placeholder": "请粘贴从已登录浏览器导出的 passToken",
+            "placeholder_key": "migpt_xiaoai_speaker.config.fields.pass_token_secret_ref.placeholder",
+            "help_text": "获取方法：\n1. 先在浏览器里正常登录小米账号，并完成二次认证。\n2. 打开开发者工具。\n3. 到 Application 或 Storage 下的 Cookies。\n4. 查看 account.xiaomi.com 或 .xiaomi.com。\n5. 找到名为 passToken 的 Cookie，并把它的值粘贴到这里。",
+            "help_text_key": "migpt_xiaoai_speaker.config.fields.pass_token_secret_ref.help_text",
+            "help_text_collapsible": true,
+            "help_text_toggle_label": "展开查看如何获取 passToken",
+            "help_text_toggle_label_key": "migpt_xiaoai_speaker.config.fields.pass_token_secret_ref.help_text_toggle_label"
+          },
+          "password_secret_ref": {
+            "widget": "password",
+            "placeholder": "如果没有可用 passToken，再填写账号密码作为兜底",
+            "placeholder_key": "migpt_xiaoai_speaker.config.fields.password_secret_ref.placeholder"
+          },
+          "poll_interval_seconds": {
+            "widget": "input",
+            "help_text": "推荐先用 5 到 10 秒，联调稳定后再看是否需要继续调小。",
+            "help_text_key": "migpt_xiaoai_speaker.config.fields.poll_interval_seconds.help_text"
+          },
+          "tts_mode": {
+            "widget": "select",
+            "help_text": "如果宿主没有稳定返回可公网访问的音频 URL，继续使用小爱 TTS 更稳。",
+            "help_text_key": "migpt_xiaoai_speaker.config.fields.tts_mode.help_text"
+          },
+          "country_code": {
+            "widget": "input",
+            "placeholder": "例如 CN",
+            "placeholder_key": "migpt_xiaoai_speaker.config.fields.country_code.placeholder"
+          },
+          "locale": {
+            "widget": "input",
+            "placeholder": "例如 zh_CN",
+            "placeholder_key": "migpt_xiaoai_speaker.config.fields.locale.placeholder"
+          },
+          "timezone": {
+            "widget": "input",
+            "placeholder": "例如 GMT+08:00",
+            "placeholder_key": "migpt_xiaoai_speaker.config.fields.timezone.placeholder"
+          },
+          "timezone_id": {
+            "widget": "input",
+            "placeholder": "例如 Asia/Shanghai",
+            "placeholder_key": "migpt_xiaoai_speaker.config.fields.timezone_id.placeholder"
+          },
+          "request_timeout_ms": {
+            "widget": "input",
+            "help_text": "如果你的网络环境慢或者经常偶发超时，可以适当调高。",
+            "help_text_key": "migpt_xiaoai_speaker.config.fields.request_timeout_ms.help_text"
+          },
+          "enable_trace": {
+            "widget": "switch",
+            "help_text": "会输出更详细的 worker、认证和云接口调用日志。",
+            "help_text_key": "migpt_xiaoai_speaker.config.fields.enable_trace.help_text"
+          },
+          "device_selector": {
+            "widget": "json_editor",
+            "placeholder": "{\n  \"name\": \"客厅\",\n  \"hardware\": \"LX05\"\n}",
+            "placeholder_key": "migpt_xiaoai_speaker.config.fields.device_selector.placeholder",
+            "help_text": "通常不需要手填。创建实例时优先用上面的“登录并加载设备”选择目标设备；这里只保留给高级筛选和手工兜底。",
+            "help_text_key": "migpt_xiaoai_speaker.config.fields.device_selector.help_text"
+          },
+          "profile_overrides": {
+            "widget": "json_editor",
+            "placeholder": "{\n  \"xiaomi.wifispeaker.lx05\": \"your_profile_code\"\n}",
+            "placeholder_key": "migpt_xiaoai_speaker.config.fields.profile_overrides.placeholder",
+            "help_text": "只有你确认某个机型命中了错误 profile 时，才手工覆写。",
+            "help_text_key": "migpt_xiaoai_speaker.config.fields.profile_overrides.help_text"
+          }
+        },
+        "actions": [
+          {
+            "key": "login_and_load_devices",
+            "kind": "config_preview",
+            "section_id": "account",
+            "label": "登录并加载设备",
+            "label_key": "migpt_xiaoai_speaker.config.actions.login_and_load_devices.label",
+            "description": "用当前填写的小米账号做一次登录预检，并拉取当前账号下可绑定的小爱设备列表。",
+            "description_key": "migpt_xiaoai_speaker.config.actions.login_and_load_devices.description",
+            "action_key": "login_and_load_devices",
+            "depends_on_fields": [
+              "xiaomi_user_id"
+            ],
+            "reset_on_change_fields": [
+              "xiaomi_user_id",
+              "pass_token_secret_ref",
+              "password_secret_ref",
+              "country_code",
+              "locale",
+              "timezone",
+              "timezone_id",
+              "request_timeout_ms"
+            ],
+            "clear_fields_on_reset": [
+              "device_selector"
+            ],
+            "modes": [
+              "create",
+              "edit"
+            ]
+          }
+        ],
+        "runtime_sections": [
+          {
+            "key": "xiaomi_account_runtime",
+            "section_id": "account",
+            "title": "账号预检结果",
+            "title_key": "migpt_xiaoai_speaker.config.runtime.account.title",
+            "description": "这里展示当前预检动作返回的账号状态、验证链接和可绑定设备候选项。",
+            "description_key": "migpt_xiaoai_speaker.config.runtime.account.description",
+            "action_key": "login_and_load_devices",
+            "items": [
+              {
+                "key": "auth_status",
+                "kind": "status_badge",
+                "source": "auth_status",
+                "label": "账号状态",
+                "label_key": "migpt_xiaoai_speaker.config.runtime.account.auth_status.label",
+                "status_options": [
+                  {
+                    "value": "idle",
+                    "label": "未执行",
+                    "label_key": "migpt_xiaoai_speaker.config.runtime.account.auth_status.options.idle"
+                  },
+                  {
+                    "value": "authenticated",
+                    "label": "已通过登录校验",
+                    "label_key": "migpt_xiaoai_speaker.config.runtime.account.auth_status.options.authenticated",
+                    "tone": "success"
+                  },
+                  {
+                    "value": "verification_required",
+                    "label": "需要二次验证",
+                    "label_key": "migpt_xiaoai_speaker.config.runtime.account.auth_status.options.verification_required",
+                    "tone": "warning"
+                  },
+                  {
+                    "value": "failed",
+                    "label": "预检失败",
+                    "label_key": "migpt_xiaoai_speaker.config.runtime.account.auth_status.options.failed",
+                    "tone": "danger"
+                  }
+                ]
+              },
+              {
+                "key": "message",
+                "kind": "text",
+                "source": "message",
+                "label": "结果说明",
+                "label_key": "migpt_xiaoai_speaker.config.runtime.account.message.label",
+                "empty_text": "还没有执行预检动作。",
+                "empty_text_key": "migpt_xiaoai_speaker.config.runtime.account.message.empty_text"
+              },
+              {
+                "key": "verification_url",
+                "kind": "link",
+                "source": "verification_url",
+                "label": "验证链接",
+                "label_key": "migpt_xiaoai_speaker.config.runtime.account.verification_url.label",
+                "description": "如果当前账号触发了风控或二次验证，先打开这个链接完成验证，再回来重新执行预检。",
+                "description_key": "migpt_xiaoai_speaker.config.runtime.account.verification_url.description",
+                "link_text": "打开验证链接",
+                "link_text_key": "migpt_xiaoai_speaker.config.runtime.account.verification_url.link_text",
+                "empty_text": "当前没有额外验证链接。",
+                "empty_text_key": "migpt_xiaoai_speaker.config.runtime.account.verification_url.empty_text"
+              },
+              {
+                "key": "device_candidates",
+                "kind": "candidate_select",
+                "source": "device_candidates",
+                "label": "可绑定设备",
+                "label_key": "migpt_xiaoai_speaker.config.runtime.account.device_candidates.label",
+                "description": "点击下面的候选项后，宿主会把选择结果写回正式配置字段 `device_selector`。",
+                "description_key": "migpt_xiaoai_speaker.config.runtime.account.device_candidates.description",
+                "option_label_fields": [
+                  "name",
+                  "external_device_id"
+                ],
+                "option_description_fields": [
+                  "room_name",
+                  "hardware",
+                  "miot_model",
+                  "status"
+                ],
+                "target_field": "device_selector",
+                "selection_mode": "object",
+                "selection_object_fields": [
+                  "external_device_id",
+                  "miot_did",
+                  "mina_device_id",
+                  "name",
+                  "hardware"
+                ],
+                "selected_match_field": "external_device_id",
+                "empty_text": "当前账号下还没有发现可绑定的小爱设备。",
+                "empty_text_key": "migpt_xiaoai_speaker.config.runtime.account.device_candidates.empty_text",
+                "required": true,
+                "required_message": "请先通过预检结果选择当前实例要绑定的小爱设备。",
+                "required_message_key": "migpt_xiaoai_speaker.config.runtime.account.device_candidates.required_message"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
