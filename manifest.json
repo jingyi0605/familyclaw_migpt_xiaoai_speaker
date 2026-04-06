@@ -1,9 +1,9 @@
 {
   "id": "migpt-xiaoai-speaker",
   "name": "MiGPT 小爱音箱插件",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "compatibility": {
-    "min_app_version": "0.1.0"
+    "min_app_version": "0.1.2"
   },
   "api_version": 1,
   "types": [
